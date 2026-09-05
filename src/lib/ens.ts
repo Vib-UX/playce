@@ -48,6 +48,12 @@ export const ENS_PARENT_NAME =
 export const ENS_CLIENT_ENABLED =
   (process.env.NEXT_PUBLIC_ENS_ENABLED ?? "") === "true";
 
+/** Custom ticket label bounds (the attendee-chosen left fragment). */
+export const MIN_TICKET_LABEL_LEN = 3;
+export const MAX_TICKET_LABEL_LEN = 32;
+/** ENS label length cap once the event slug is appended. */
+export const MAX_ENS_LABEL_LEN = 63;
+
 /**
  * Normalize an arbitrary string into a valid ENS label fragment:
  * lowercase, only `[a-z0-9-]`, no leading/trailing/double hyphens.
@@ -59,6 +65,32 @@ export function slugifyLabel(input: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+/**
+ * Validate an attendee-chosen ticket label. Returns the slugified base or an
+ * error string suitable to show in the claim UI / API.
+ */
+export function parseDesiredLabel(
+  raw: unknown,
+): { ok: true; base: string } | { ok: false; error: string } {
+  if (typeof raw !== "string") {
+    return { ok: false, error: "Pick a name for your ENS ticket." };
+  }
+  const base = slugifyLabel(raw);
+  if (base.length < MIN_TICKET_LABEL_LEN) {
+    return {
+      ok: false,
+      error: `Name must be at least ${MIN_TICKET_LABEL_LEN} letters or numbers.`,
+    };
+  }
+  if (base.length > MAX_TICKET_LABEL_LEN) {
+    return {
+      ok: false,
+      error: `Name must be ${MAX_TICKET_LABEL_LEN} characters or fewer.`,
+    };
+  }
+  return { ok: true, base };
 }
 
 /** Best-effort human label from a Privy identity (email local-part > fallback). */
@@ -82,7 +114,8 @@ export function buildTicketLabel(
   suffix = 0,
 ): string {
   const core = slugifyLabel(`${base}-${eventSlug}`) || "guest";
-  return suffix > 0 ? `${core}-${suffix + 1}` : core;
+  const label = suffix > 0 ? `${core}-${suffix + 1}` : core;
+  return label.slice(0, MAX_ENS_LABEL_LEN).replace(/-$/, "");
 }
 
 /** Full ENS name for a label under the parent (e.g. `x.playce.eth`). */
