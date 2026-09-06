@@ -12,7 +12,6 @@ import {
   type Chain,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { normalize } from "viem/ens";
 import { sepolia, baseSepolia, base, arbitrumSepolia } from "viem/chains";
 import { rpcUrlForChain } from "@/lib/chain";
 import {
@@ -29,11 +28,10 @@ import {
  * all gasless for the user. Never import this from a client component.
  */
 
-// register(label, owner, addr?, resolver, uint256?, expiry) — selector 0x85f3e643,
-// recovered from the live btcvib.playce.eth registration tx. Declared without an
-// output so simulate/availability checks decode cleanly.
+// register(label, owner, registry, resolver, roleBitmap, expiry) — selector
+// 0x85f3e643, recovered from the live btcvib.playce.eth registration tx.
 const registryAbi = parseAbi([
-  "function register(string label, address owner, address a2, address resolver, uint256 u, uint64 expiry)",
+  "function register(string label, address owner, address registry, address resolver, uint256 roleBitmap, uint64 expiry)",
 ]);
 
 // Standard ENS resolver setters (confirmed callable by the parent owner).
@@ -59,6 +57,32 @@ export const ENS_PARENT_NAME = process.env.ENS_PARENT_NAME ?? "playce.eth";
 const TICKET_DURATION_DAYS = Number(
   process.env.ENS_TICKET_DURATION_DAYS ?? "365",
 );
+
+/**
+ * Enhanced Access Control roles granted to the attendee on their ticket
+ * (ENSv2 Permissioned Registry). Parent/minter keeps ROLE_REGISTRAR.
+ * ROLE_RENEW = 1<<16, ROLE_SET_SUBREGISTRY = 1<<20, ROLE_SET_RESOLVER = 1<<24.
+ * Tickets stay non-transferable: ROLE_CAN_TRANSFER_ADMIN is not granted.
+ */
+const TICKET_OWNER_ROLES =
+  (1n << 16n) | (1n << 20n) | (1n << 24n);
+
+function mintErrorMessage(err: unknown): string {
+  if (!err || typeof err !== "object") {
+    return "Could not register the ENS ticket on Sepolia.";
+  }
+  const e = err as {
+    shortMessage?: string;
+    message?: string;
+    cause?: { reason?: string; shortMessage?: string };
+  };
+  const detail =
+    e.cause?.reason ?? e.cause?.shortMessage ?? e.shortMessage ?? e.message;
+  if (typeof detail === "string" && detail.trim()) {
+    return detail.split("\n")[0].slice(0, 240);
+  }
+  return "Could not register the ENS ticket on Sepolia.";
+}
 
 const rawRegistry = process.env.ENS_REGISTRY_ADDRESS ?? "";
 const rawResolver = process.env.ENS_RESOLVER_ADDRESS ?? "";
@@ -112,10 +136,12 @@ export function computeExpiry(): bigint {
 }
 
 export interface MintSubnameArgs {
-  /** Human base for the label, e.g. `alice` (already identity-derived). */
+  /** Human base for the label, e.g. `alice` (attendee-chosen, already slugified). */
   base: string;
   /** Event slug — appended to the base for event-scoped labels. */
   eventSlug: string;
+  /** Event title written to the resolver `description` text record. */
+  eventTitle?: string;
   /** Attendee wallet that will own + resolve the subname. */
   owner: Address;
   tier: TicketTier;
@@ -162,7 +188,14 @@ export async function mintSubnameTicket(
         address: ENS_REGISTRY_ADDRESS,
         abi: registryAbi,
         functionName: "register",
-        args: [label, args.owner, zeroAddress, ENS_RESOLVER_ADDRESS, 0n, expiry],
+        args: [
+          label,
+          args.owner,
+          zeroAddress,
+          ENS_RESOLVER_ADDRESS,
+          TICKET_OWNER_ROLES,
+          expiry,
+        ],
       });
       chosen = { label, name, node, request: sim.request };
       break;
@@ -173,18 +206,23 @@ export async function mintSubnameTicket(
   }
 
   if (!chosen) {
-    throw (
-      lastError ?? new Error("Could not find an available subname to register")
+    throw new Error(
+      mintErrorMessage(lastError) ||
+        "Could not find an available subname to register.",
     );
   }
 
   const { walletClient } = getMinterWallet();
 
-  // 1. Register the subname (mints the ERC-721 to the attendee).
-  const txHash = await walletClient.writeContract(
-    chosen.request as Parameters<typeof walletClient.writeContract>[0],
-  );
-  await publicClient.waitForTransactionReceipt({ hash: txHash });
+  let txHash: `0x${string}`;
+  try {
+    txHash = await walletClient.writeContract(
+      chosen.request as Parameters<typeof walletClient.writeContract>[0],
+    );
+    await publicClient.waitForTransactionReceipt({ hash: txHash });
+  } catch (err) {
+    throw new Error(mintErrorMessage(err));
+  }
 
   // 2. Set resolver records so the name resolves to the attendee + carries tier.
   const records = [
@@ -203,17 +241,40 @@ export async function mintSubnameTicket(
       functionName: "setText",
       args: [chosen.node, "event", args.eventSlug],
     }),
+    encodeFunctionData({
+      abi: resolverAbi,
+      functionName: "setText",
+      args: [
+        chosen.node,
+        "description",
+        args.eventTitle
+          ? `Playces ticket | ${args.eventTitle}`
+          : `Playces ticket | ${args.eventSlug}`,
+      ],
+    }),
+    encodeFunctionData({
+      abi: resolverAbi,
+      functionName: "setText",
+      args: [chosen.node, "url", `https://playces.fun/event/${args.eventSlug}`],
+    }),
   ];
 
-  const recordsTxHash = await walletClient.writeContract({
-    account,
-    chain: ENS_CHAIN,
-    address: ENS_RESOLVER_ADDRESS,
-    abi: resolverAbi,
-    functionName: "multicall",
-    args: [records],
-  });
-  await publicClient.waitForTransactionReceipt({ hash: recordsTxHash });
+  let recordsTxHash: `0x${string}`;
+  try {
+    recordsTxHash = await walletClient.writeContract({
+      account,
+      chain: ENS_CHAIN,
+      address: ENS_RESOLVER_ADDRESS,
+      abi: resolverAbi,
+      functionName: "multicall",
+      args: [records],
+    });
+    await publicClient.waitForTransactionReceipt({ hash: recordsTxHash });
+  } catch (err) {
+    throw new Error(
+      `Registered ${chosen.name} but resolver records failed: ${mintErrorMessage(err)}`,
+    );
+  }
 
   return {
     name: chosen.name,

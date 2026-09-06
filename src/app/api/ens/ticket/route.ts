@@ -3,17 +3,13 @@ import { isAddress, type Address } from "viem";
 import { getEventBySlug } from "@/lib/mock/events";
 import { verifyPrivyWalletOwnership } from "@/lib/server/blink-signer";
 import {
-  ENS_PARENT_NAME,
   ENS_SUBNAME_ENABLED,
-  computeExpiry,
   ensExplorerTxUrl,
   mintSubnameTicket,
 } from "@/lib/server/ens-subname";
 import {
-  buildTicketLabel,
+  parseDesiredLabel,
   labelBaseFromIdentity,
-  ticketName,
-  ticketNode,
   type EnsTicket,
   type TicketTier,
 } from "@/lib/ens";
@@ -22,6 +18,7 @@ interface TicketBody {
   slug: string;
   address: string;
   email?: string;
+  desiredLabel?: string;
   tier?: TicketTier;
   accessToken?: string;
 }
@@ -40,7 +37,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  const { slug, address, email } = body;
+  const { slug, address, email, desiredLabel } = body;
   const tier: TicketTier = body.tier === "vip" ? "vip" : "ga";
 
   if (!address || !isAddress(address)) {
@@ -62,32 +59,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: ownership.error }, { status: ownership.status });
   }
 
-  const base = labelBaseFromIdentity({ email, wallet: address });
+  const parsed = parseDesiredLabel(
+    desiredLabel || labelBaseFromIdentity({ email, wallet: address }),
+  );
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
 
-  // Mock fallback — keeps the UX working before ENS is configured.
   if (!ENS_SUBNAME_ENABLED) {
-    const label = buildTicketLabel(base, event.slug);
-    const name = ticketName(label, ENS_PARENT_NAME);
-    const ticket: EnsTicket = {
-      name,
-      label,
-      node: ticketNode(name),
-      eventId: event.id,
-      eventSlug: event.slug,
-      eventTitle: event.title,
-      wallet: address,
-      tier,
-      expiry: Number(computeExpiry()),
-      claimedAtISO: new Date().toISOString(),
-      onchain: false,
-    };
-    return NextResponse.json({ ticket });
+    return NextResponse.json(
+      {
+        error:
+          "ENS tickets are not configured. Set ENS_SUBNAME_ENABLED, ENS_REGISTRY_ADDRESS, ENS_RESOLVER_ADDRESS, and MINTER_PRIVATE_KEY to issue subnames on Sepolia.",
+      },
+      { status: 503 },
+    );
   }
 
   try {
     const result = await mintSubnameTicket({
-      base,
+      base: parsed.base,
       eventSlug: event.slug,
+      eventTitle: event.title,
       owner: address as Address,
       tier,
     });
@@ -112,9 +105,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ ticket });
   } catch (err) {
     console.error("[ens/ticket] mint failed", err);
-    return NextResponse.json(
-      { error: "Could not issue your ENS ticket. Please try again." },
-      { status: 500 },
-    );
+    const message =
+      err instanceof Error && err.message
+        ? err.message
+        : "Could not issue your ENS ticket. Please try again.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
