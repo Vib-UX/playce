@@ -17,6 +17,7 @@ import { StatsStrip } from "@/components/stats-strip";
 import { ClaimPanel } from "@/components/claim-panel";
 import { EnsTicketCard } from "@/components/ens-ticket-card";
 import { EventRsvpButton } from "@/components/event-rsvp-button";
+import { ENS_CLIENT_ENABLED } from "@/lib/ens";
 import { SponsorChip } from "@/components/sponsor-chip";
 import { LeaderboardBoard } from "@/components/leaderboard-board";
 import { Badge } from "@/components/ui/badge";
@@ -290,7 +291,7 @@ export default async function EventPage({
             ) : (
               <>
                 <ClaimPanel event={event} />
-                <EnsTicketCard event={event} />
+                {ENS_CLIENT_ENABLED ? <EnsTicketCard event={event} /> : null}
               </>
             )}
             <StatsStrip event={event} />

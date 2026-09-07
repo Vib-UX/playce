@@ -17,8 +17,13 @@ import { usePlaycesAuth } from "@/lib/auth/context";
 import { useEnsTicketStore } from "@/lib/ens-ticket-store";
 import { claimEnsTicket } from "@/lib/ens-ticket-service";
 import {
+  ENS_CLIENT_ENABLED,
   ENS_PARENT_NAME,
+  buildTicketLabel,
+  labelBaseFromIdentity,
+  parseDesiredLabel,
   resolveEnsTicket,
+  ticketName,
   type TicketTier,
 } from "@/lib/ens";
 import { PrivyAuthButton } from "@/components/privy-auth-button";
@@ -39,8 +44,20 @@ export function EnsTicketCard({ event }: { event: PlaycesEvent }) {
   const [tier, setTier] = useState<TicketTier>("ga");
   const [copied, setCopied] = useState(false);
   const [resolvesTo, setResolvesTo] = useState<string | null>(null);
+  const [desiredLabel, setDesiredLabel] = useState("");
 
   useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (desiredLabel) return;
+    const fallback = labelBaseFromIdentity({ email, wallet: wallet ?? undefined });
+    if (fallback) setDesiredLabel(fallback);
+  }, [email, wallet, desiredLabel]);
+
+  const parsedLabel = parseDesiredLabel(desiredLabel);
+  const previewName = parsedLabel.ok
+    ? ticketName(buildTicketLabel(parsedLabel.base, event.slug), ENS_PARENT_NAME)
+    : null;
 
   const existing = useMemo(
     () => tickets.find((t) => t.eventId === event.id),
@@ -70,6 +87,7 @@ export function EnsTicketCard({ event }: { event: PlaycesEvent }) {
         event,
         wallet,
         email,
+        desiredLabel,
         tier,
         getAccessToken,
       });
@@ -87,6 +105,8 @@ export function EnsTicketCard({ event }: { event: PlaycesEvent }) {
       setTimeout(() => setCopied(false), 1500);
     });
   };
+
+  if (!ENS_CLIENT_ENABLED) return null;
 
   return (
     <div className="rounded-3xl border border-border bg-card p-5 sm:p-6">
@@ -181,6 +201,26 @@ export function EnsTicketCard({ event }: { event: PlaycesEvent }) {
         </div>
       ) : (
         <div className="mt-5 space-y-4">
+          <label className="block">
+            <span className="mb-1.5 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Your name
+            </span>
+            <input
+              value={desiredLabel}
+              onChange={(e) =>
+                setDesiredLabel(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
+              }
+              maxLength={32}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="alice"
+              className="mt-1.5 w-full rounded-xl border border-input bg-background px-4 py-2.5 font-mono text-sm outline-none focus:border-[var(--brand)]"
+            />
+            <p className="mt-1.5 truncate px-1 font-mono text-xs text-muted-foreground">
+              {previewName ?? parsedLabel.error}
+            </p>
+          </label>
+
           <div>
             <p className="mb-1.5 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Tier
@@ -213,7 +253,9 @@ export function EnsTicketCard({ event }: { event: PlaycesEvent }) {
               variant="gradient"
               size="lg"
               className="w-full"
-              disabled={phase === "claiming" || !wallet}
+              disabled={
+                phase === "claiming" || !wallet || !parsedLabel.ok
+              }
               onClick={handleClaim}
             >
               {phase === "claiming" ? (
@@ -232,7 +274,7 @@ export function EnsTicketCard({ event }: { event: PlaycesEvent }) {
               </p>
             )}
             <p className="mt-3 text-center text-xs text-muted-foreground">
-              Gas sponsored · a subname of playce.eth, yours to keep
+              Gas sponsored | a subname of {ENS_PARENT_NAME} on Sepolia
             </p>
           </motion.div>
         </div>

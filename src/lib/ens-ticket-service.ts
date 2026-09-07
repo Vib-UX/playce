@@ -7,19 +7,21 @@ interface ClaimTicketArgs {
   event: PlaycesEvent;
   wallet: string;
   email?: string;
+  desiredLabel: string;
   tier?: TicketTier;
   getAccessToken: () => Promise<string | null>;
 }
 
 /**
  * Claims an ENS subname ticket for the signed-in attendee via /api/ens/ticket.
- * The backend issues `<label>.playce.eth` to the wallet (gasless) and sets its
- * resolver records. Returns the resulting ticket (onchain or mock fallback).
+ * The backend registers `<label>-<event>.playce.eth` on Sepolia (gasless) and
+ * sets Permissioned Resolver records. Fails if ENS minting is not configured.
  */
 export async function claimEnsTicket({
   event,
   wallet,
   email,
+  desiredLabel,
   tier,
   getAccessToken,
 }: ClaimTicketArgs): Promise<EnsTicket> {
@@ -35,6 +37,7 @@ export async function claimEnsTicket({
       slug: event.slug,
       address: wallet,
       email,
+      desiredLabel,
       tier,
       accessToken,
     }),
