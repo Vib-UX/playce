@@ -6,6 +6,7 @@ import { usePlaycesAuth } from "@/lib/auth/context";
 import { shortenAddress } from "@/lib/utils";
 import { ACTIVE_CHAIN } from "@/lib/chain";
 import { Badge } from "@/components/ui/badge";
+import { FundUsdcButton } from "@/components/fund-usdc-button";
 
 export function EmbeddedWalletCard() {
   const { email, wallet, embedded } = usePlaycesAuth();
@@ -52,6 +53,8 @@ export function EmbeddedWalletCard() {
           {email}
         </p>
       )}
+
+      <FundUsdcButton className="relative mt-4" />
     </div>
   );
 }

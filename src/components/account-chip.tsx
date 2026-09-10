@@ -8,6 +8,7 @@ import { usePlaycesAuth } from "@/lib/auth/context";
 import { Avatar } from "@/components/ui/avatar";
 import { shortenAddress } from "@/lib/utils";
 import { explorerAddressUrl } from "@/lib/chain";
+import { FundUsdcButton } from "@/components/fund-usdc-button";
 
 export function AccountChip() {
   const { email, wallet, logout, embedded } = usePlaycesAuth();
@@ -80,6 +81,7 @@ export function AccountChip() {
                   )}
                 </button>
               )}
+              <FundUsdcButton className="mt-2" label="Fund USDC" />
             </div>
 
             <div className="p-1">
