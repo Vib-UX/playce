@@ -33,6 +33,7 @@ import { ACTIVE_CHAIN } from "@/lib/chain";
 import { Collectible3DViewer } from "@/components/collectible-3d-viewer";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { FundUsdcButton } from "@/components/fund-usdc-button";
 import {
   getClientId,
   GAME_RECORD_MS,
@@ -1245,6 +1246,9 @@ function SixSevenRoom() {
                       ? `Stake $${STAKE_AMOUNT} (dev mock)`
                       : `Stake $${STAKE_AMOUNT} USDC`}
                 </Button>
+              )}
+              {!BLINK_DEV_MOCK_STAKE && (
+                <FundUsdcButton className="mt-2" label="Need USDC? Fund with Privy" />
               )}
             </div>
           )}

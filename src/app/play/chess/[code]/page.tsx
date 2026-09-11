@@ -36,6 +36,7 @@ import {
 import { ACTIVE_CHAIN } from "@/lib/chain";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { FundUsdcButton } from "@/components/fund-usdc-button";
 import { cn } from "@/lib/utils";
 
 type Role = "host" | "guest";
@@ -534,6 +535,10 @@ function ChessRoom() {
                   ? `Stake ${formatStake(roomStake)} (dev mock)`
                   : `Stake ${formatStake(roomStake)} USDC`}
             </Button>
+          )}
+
+          {!myStaked && !BLINK_DEV_MOCK_STAKE && (
+            <FundUsdcButton className="mt-2" label="Need USDC? Fund with Privy" />
           )}
 
           {(stakeError || stakeMessage) && (
