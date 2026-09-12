@@ -45,10 +45,14 @@ on Arbitrum Sepolia for cross-chain sends (~4 LINK per message at current fees).
 
 - **Gamified venue experience** — bold arcade UX, mobile-first, light & dark.
 - **Email onboarding via Privy** — embedded wallets created instantly, no seed
-  phrases.
-- **ENS subname tickets** — every attendee claims an event-scoped subname (e.g.
-  `you-ethglobal-nyc.playce.eth`) off `playce.eth`, minted gasless to their
-  wallet with `addr` + `tier`/`event` resolver records.
+  phrases. Attendees fund USDC on the settlement chain through Privy's
+  `useFundWallet` (card / exchange onramp), then stake a match via Blink.
+- **ENS subname tickets** — attendees pick a custom label (e.g. `alice`) and
+  claim an event-scoped ENSv2 subname (`alice-ethglobal-nyc.playce.eth`) on
+  **Sepolia**. The backend `register`s it on the Permissioned Registry (with
+  Enhanced Access Control roles for renew / resolver / subregistry) and writes
+  `addr`, `tier`, `event`, `description`, and `url` on the Permissioned Resolver.
+  Gas is sponsored; there is no Preview mock when minting is disabled.
 - **Geofenced check-in** — location permission → "inside / outside zone" → check
   in, with clear fallback states.
 - **Mini-games hub** — including the **67**: two players stake p2p, the camera
@@ -68,7 +72,7 @@ on Arbitrum Sepolia for cross-chain sends (~4 LINK per message at current fees).
 | Styling     | Tailwind CSS v4 + shadcn-style UI primitives | [`src/app/globals.css`](https://github.com/Vib-UX/playce/blob/main/src/app/globals.css) |
 | Motion      | Framer Motion | [`src/components/hero.tsx`](https://github.com/Vib-UX/playce/blob/main/src/components/hero.tsx) |
 | Auth/Wallet | Privy embedded wallets (`@privy-io/react-auth`, `@privy-io/wagmi`) | [`src/lib/auth/privy-auth.tsx`](https://github.com/Vib-UX/playce/blob/main/src/lib/auth/privy-auth.tsx) |
-| Identity    | ENS subname tickets — Durin-style L2 registry on **Sepolia**, resolved via viem's ENSv2 Universal Resolver | [`src/lib/ens.ts`](https://github.com/Vib-UX/playce/blob/main/src/lib/ens.ts), [`src/lib/server/ens-subname.ts`](https://github.com/Vib-UX/playce/blob/main/src/lib/server/ens-subname.ts) |
+| Identity    | ENS v2 subname tickets on **Sepolia** — custom labels, Permissioned Registry `register` + Permissioned Resolver records, resolved via viem's Universal Resolver | [`src/lib/ens.ts`](https://github.com/Vib-UX/playce/blob/main/src/lib/ens.ts), [`src/lib/server/ens-subname.ts`](https://github.com/Vib-UX/playce/blob/main/src/lib/server/ens-subname.ts) |
 | Chain       | viem + wagmi — **Base mainnet** (8453) for proofs & staking; **Arbitrum Sepolia** + **Ethereum Sepolia** for chain-battle CCIP badges | [`src/components/providers.tsx`](https://github.com/Vib-UX/playce/blob/main/src/components/providers.tsx), [`contracts/`](https://github.com/Vib-UX/playce/tree/main/contracts) |
 | 3D          | Three.js via React Three Fiber + drei | [`src/components/three/collectible-scene.tsx`](https://github.com/Vib-UX/playce/blob/main/src/components/three/collectible-scene.tsx) |
 | State       | Zustand (persisted rewards) | [`src/lib/store.ts`](https://github.com/Vib-UX/playce/blob/main/src/lib/store.ts) |
@@ -88,6 +92,34 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+### ENS v2 tickets (Sepolia Continuity)
+
+Claim lives on `/event/[slug]` (catalog events). Attendees pick a custom label;
+the server calls Permissioned Registry `register` then Permissioned Resolver
+`multicall` on Sepolia. Requires all of:
+
+```
+ENS_SUBNAME_ENABLED=true
+ENS_REGISTRY_ADDRESS=...
+ENS_RESOLVER_ADDRESS=...
+ENS_CHAIN_ID=11155111
+ENS_PARENT_NAME=playce.eth
+NEXT_PUBLIC_ENS_ENABLED=true
+NEXT_PUBLIC_ENS_PARENT_NAME=playce.eth
+MINTER_PRIVATE_KEY=...   # must own playce.eth in the registry
+SEPOLIA_RPC_URL=...      # or NEXT_PUBLIC_SEPOLIA_RPC_URL
+```
+
+If minting is not configured, `/api/ens/ticket` returns **503** (no Preview
+ticket). Demo registration: [`btcvibhav-ethglobal-nyc.playce.eth`](https://sepolia.etherscan.io/tx/0x89affb4456db83dac6176cfc3897e05ff58b61d4e8ae1d896d5e9dc9f7d933f9).
+
+### Privy USDC funding (financial flow)
+
+Sign in with email/Google → Privy creates an embedded wallet → **Fund USDC**
+opens Privy's funding modal (`useFundWallet`) onto Base USDC → stake a chess
+or 67 match via Blink. The fund button lives on the profile wallet card, account
+menu, and both stake screens.
 
 ## Pages
 
